@@ -1,0 +1,32 @@
+name: PS Radar
+on:
+  schedule:
+    - cron: "17 12,22 * * *"   # 09:17 e 19:17 de Brasília
+  workflow_dispatch:
+    inputs:
+      teste_whatsapp:
+        description: "Mandar mensagem de teste no WhatsApp"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: ps-radar
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python tracker.py
+        env:
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_APIKEY: ${{ secrets.WA_APIKEY }}
+          TESTE_WHATSAPP: ${{ inputs.teste_whatsapp }}
+      - name: Salvar histórico
+        if: always()
+        run: |
+          git config user.name "ps-radar"
+          git config user.email "actions@github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "preços atualizados" && git pull --rebase && git push)
