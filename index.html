@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS Radar</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#05070f">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,sans-serif;background:radial-gradient(1000px 500px at 50% -10%,#0d2b6e55,transparent),#05070f;color:#eaf0ff;min-height:100vh;padding:28px 18px 60px}
+main{max-width:1100px;margin:auto}
+header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.radar{width:48px;height:48px;border-radius:50%;border:1px solid #2b62d9;background:conic-gradient(#4da3ffaa,transparent 30%);animation:g 3s linear infinite;box-shadow:0 0 28px #1d5fe088}
+@keyframes g{to{transform:rotate(360deg)}}
+h1{font-size:22px;letter-spacing:.02em}header p{font-size:13px;color:#8ea2c8}
+header button{margin-left:auto}
+button,.btn{background:#1d5fe0;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:600;cursor:pointer;text-decoration:none;font-size:14px}
+button.g{background:#ffffff12}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.stats div{background:#0b1122;border:1px solid #ffffff0f;border-radius:16px;padding:14px}
+.stats b{display:block;font-size:24px}.stats span{font-size:12px;color:#8ea2c8}
+#busca{width:100%;margin-bottom:18px}
+input,textarea{background:#0b1122;border:1px solid #ffffff18;border-radius:12px;color:inherit;padding:11px 14px;font:inherit}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.card{background:#0b1122;border:1px solid #ffffff0f;border-radius:20px;overflow:hidden;transition:.25s}
+.card:hover{transform:translateY(-4px);border-color:#4da3ff66;box-shadow:0 12px 40px #1d5fe033}
+.img{height:150px;background:#111b38 center/cover;position:relative}
+.off{position:absolute;top:10px;right:10px;background:#ffd23f;color:#111;font-weight:800;border-radius:10px;padding:5px 9px;font-size:13px}
+.b{padding:14px}.b h3{font-size:15px;min-height:38px}
+.p{display:flex;align-items:baseline;gap:9px;margin:6px 0}.p b{font-size:25px}.p s{color:#6f81a8;font-size:13px}
+.m{font-size:12px;color:#8ea2c8}
+svg{width:100%;height:64px;margin:10px 0;display:block}
+.v{border-radius:12px;padding:10px;font-size:13px;margin-bottom:12px}
+.v b{display:block;margin-bottom:2px}
+.buy{background:#0f3d2a;color:#7ef0b3}.wait{background:#3d2f0b;color:#ffd87a}.new{background:#ffffff0a;color:#a9bbe0}
+.empty{grid-column:1/-1;text-align:center;padding:60px 10px;color:#8ea2c8}
+dialog{background:#0b1122;color:inherit;border:1px solid #ffffff1c;border-radius:22px;padding:22px;width:min(560px,92vw)}
+dialog::backdrop{background:#000b}
+.row{display:grid;grid-template-columns:1fr 100px 38px;gap:8px;margin-top:8px}
+.row button{padding:0;border-radius:12px}
+.help{font-size:13px;color:#8ea2c8;margin:8px 0 6px;line-height:1.5}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+@media(max-width:520px){.stats b{font-size:19px}.stats div{padding:10px}header p{display:none}}
+</style></head><body><main>
+<header><div class="radar"></div><div><h1>PS Radar</h1><p id="sub">carregando…</p></div><button id="edit">Meus jogos</button></header>
+<div class="stats"><div><b id="s1">0</b><span>monitorados</span></div><div><b id="s2">0</b><span>em promoção</span></div><div><b id="s3">0</b><span>no menor preço</span></div></div>
+<input id="busca" placeholder="Buscar jogo…">
+<div id="grid"></div>
+</main>
+<dialog id="dlg"><h2>Meus jogos</h2>
+<p class="help">Cole o link do jogo na PS Store BR (store.playstation.com/pt-br/product/…) e, se quiser, o preço-alvo. Depois: <b>Copiar e abrir GitHub</b> → apague tudo, cole e clique em <b>Commit changes</b>.</p>
+<div id="rows"></div>
+<div class="acts"><button class="g" id="add">+ jogo</button><button id="save">Copiar e abrir GitHub</button><button class="g" id="close">Fechar</button></div>
+<p class="help" id="msg"></p></dialog>
+<script>
+const $=s=>document.querySelector(s),brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const get=(u,d)=>fetch(u+'?t='+Date.now()).then(r=>r.ok?r.json():d).catch(()=>d);
+let games=[],hist={};
+function proxima(){const h=new Date(),y=h.getFullYear(),
+ ev=[['Ofertas de Janeiro',0,10],['Days of Play',4,28],['Ofertas de meio de ano',6,15],['Black Friday',10,20],['Ofertas de fim de ano',11,18]];
+ for(const a of [y,y+1])for(const [n,m,d] of ev){const t=new Date(a,m,d);if(t>h)return{n,d:Math.ceil((t-h)/864e5)}}}
+function veredito(pts,p,base,alvo){
+ const min=Math.min(...pts.map(x=>x[1])),ev=proxima(),prox=`${ev.n} em ~${ev.d} dias`;
+ if(alvo&&p<=alvo)return['buy','🎯 Compra!','Está no seu preço-alvo.'];
+ if(pts.length<7)return p<base?['buy','🟢 Em promoção',`${Math.round((1-p/base)*100)}% off. Ainda juntando histórico.`]:['new','📡 Observando',`Pouco histórico ainda. Próxima janela típica: ${prox}.`];
+ if(p<=min*1.03&&p<base)return['buy','🟢 Compra agora','Está no menor preço já visto (ou colado nele).'];
+ if(min<p*.9)return['wait','🟡 Espera',`Já esteve por ${brl(min)}. Próxima janela típica: ${prox}.`];
+ return['wait','🟡 Espera',`Sem desconto relevante. Próxima janela típica: ${prox}.`];}
+function graf(pts){if(pts.length<2)return'';
+ const t=pts.map(x=>Date.parse(x[0])),v=pts.map(x=>x[1]),a=Math.min(...v),b=Math.max(...v),T=t.at(-1)-t[0]||1;
+ let d='';pts.forEach((x,i)=>{const X=(t[i]-t[0])/T*300,Y=56-(v[i]-a)/((b-a)||1)*48;d+=i?`H${X}V${Y}`:`M${X} ${Y}`});
+ return`<svg viewBox="0 0 300 64" preserveAspectRatio="none"><path d="${d}V64H0Z" fill="#1d5fe022"/><path d="${d}" fill="none" stroke="#4da3ff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
+function render(){const q=$('#busca').value.toLowerCase();let html='',on=0,mn=0,last='';
+ for(const g of games){const h=hist[g.url],pts=h?.points||[];
+  if(!pts.length){html+=`<div class="card"><div class="b"><h3>${esc(g.url.split('/').pop())}</h3><div class="v new">⏳ Aguardando a primeira leitura do robô.</div></div></div>`;continue}
+  const p=pts.at(-1)[1],base=h.base||p,min=Math.min(...pts.map(x=>x[1]));
+  if(p<base)on++;if(p<=min&&p<base)mn++;if(h.checked>last)last=h.checked;
+  if(!(h.name||'').toLowerCase().includes(q))continue;
+  const [c,t,x]=veredito(pts,p,base,g.alvo);
+  html+=`<div class="card"><div class="img" style="background-image:url('${esc(encodeURI(h.image||''))}')">${p<base?`<span class="off">-${Math.round((1-p/base)*100)}%</span>`:''}</div>
+  <div class="b"><h3>${esc(h.name)}</h3><div class="p"><b>${brl(p)}</b>${p<base?`<s>${brl(base)}</s>`:''}</div>
+  <div class="m">menor visto: ${brl(min)}${g.alvo?' · alvo: '+brl(g.alvo):''}</div>${graf(pts)}
+  <div class="v ${c}" style="margin-top:10px"><b>${t}</b>${x}</div>
+  <a class="btn" target="_blank" rel="noopener" href="${esc(g.url)}">Ver na PS Store</a></div></div>`}
+ $('#grid').innerHTML=html||'<div class="empty">Nenhum jogo por aqui. Toque em <b>Meus jogos</b> pra começar.</div>';
+ $('#s1').textContent=games.length;$('#s2').textContent=on;$('#s3').textContent=mn;
+ $('#sub').textContent=last?'última leitura: '+last.split('-').reverse().join('/'):'aguardando primeira leitura';}
+function row(g={}){const r=document.createElement('div');r.className='row';
+ r.innerHTML='<input placeholder="link da PS Store"><input placeholder="alvo R$" inputmode="decimal"><button class="g">✕</button>';
+ const [u,a]=r.querySelectorAll('input');u.value=g.url||'';a.value=g.alvo||'';r.lastChild.onclick=()=>r.remove();$('#rows').append(r)}
+$('#edit').onclick=()=>{$('#rows').innerHTML='';games.forEach(row);if(!games.length)row();$('#dlg').showModal()};
+$('#add').onclick=()=>row();$('#close').onclick=()=>$('#dlg').close();$('#busca').oninput=render;
+$('#save').onclick=async()=>{const out=[...document.querySelectorAll('.row')].map(r=>{const [u,a]=r.querySelectorAll('input');
+  const o={url:u.value.trim().split('?')[0]},n=parseFloat(a.value.replace(',','.'));if(n>0)o.alvo=n;return o}).filter(o=>o.url);
+ const s=JSON.stringify(out,null,2);
+ const m=location.hostname.match(/^(.+)\.github\.io$/),repo=location.pathname.split('/')[1];
+ if(m)window.open(`https://github.com/${m[1]}/${repo}/edit/main/games.json`,'_blank');
+ try{await navigator.clipboard.writeText(s);$('#msg').textContent='Copiado ✓'}catch(e){$('#msg').textContent='Copie manualmente: '+s}};
+Promise.all([get('games.json',[]),get('data/history.json',{})]).then(([g,h])=>{games=g;hist=h;render()});
+</script></body></html>
