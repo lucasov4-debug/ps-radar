@@ -97,4 +97,44 @@ $('#save').onclick=async()=>{const out=[...document.querySelectorAll('.row')].ma
  if(m)window.open(`https://github.com/${m[1]}/${repo}/edit/main/games.json`,'_blank');
  try{await navigator.clipboard.writeText(s);$('#msg').textContent='Copiado ✓'}catch(e){$('#msg').textContent='Copie manualmente: '+s}};
 Promise.all([get('games.json',[]),get('data/history.json',{})]).then(([g,h])=>{games=g;hist=h;render()});
+;(()=>{
+const REPO='lucasov4-debug/ps-radar',K='psradar_token';
+const st=document.createElement('style');
+st.textContent='dialog{margin:auto}.f{display:grid;gap:10px;margin-top:16px}.f input{width:100%}.li{display:flex;align-items:center;gap:10px;padding:8px;background:#ffffff08;border-radius:14px;margin-top:8px;font-size:13px}.li i{width:42px;height:42px;border-radius:10px;background:#111b38 center/cover;flex:none}.li span{flex:1;overflow-wrap:anywhere}.li button{padding:8px 12px}ol.help{padding-left:18px}.help a{color:#4da3ff}';
+document.head.append(st);
+const d=$('#dlg'),tok=()=>{try{return localStorage.getItem(K)||''}catch(e){return''}},setTok=v=>{try{v?localStorage.setItem(K,v):localStorage.removeItem(K)}catch(e){}};
+async function api(path,opt={}){const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+tok(),Accept:'application/vnd.github+json'}});
+ if(!r.ok){const e=new Error(r.status==401?'Chave inválida ou vencida. Clique em Desconectar e cole outra.':r.status==403||r.status==404?'A chave não tem acesso de escrita ao ps-radar.':'GitHub respondeu '+r.status);e.status=r.status;throw e}return r.json()}
+const dec=b=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0))));
+const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o,null,2)+'\n')));
+async function change(fn,msg){for(let i=0;;i++){const f=await api('games.json'),next=fn(dec(f.content));
+ try{await api('games.json',{method:'PUT',body:JSON.stringify({message:msg,sha:f.sha,content:enc(next)})});games=next;render();return}catch(e){if(e.status!=409||i>2)throw e}}}
+async function sync(){if(!tok())return;try{const [g,h]=await Promise.all([api('games.json'),api('data/history.json')]);games=dec(g.content);hist=dec(h.content);render();if(d.open)list()}catch(e){}}
+let timer;function watch(){clearInterval(timer);let n=0;timer=setInterval(async()=>{await sync();const p=games.filter(g=>!hist[g.url]?.points?.length).length;
+ say(p?'🔎 Robô procurando na PS Store… (leva ~1 min)':'✓ Pronto, já está no radar');if(!p||++n>24){clearInterval(timer);if(p)say('Ainda não achei. Confira o nome ou cole o link do jogo.')}},8000)}
+function say(t){const m=$('#msg');if(m)m.textContent=t}
+function list(){const L=$('#list');if(!L)return;L.innerHTML='';games.forEach(g=>{const h=hist[g.url]||{},r=document.createElement('div');r.className='li';
+ r.innerHTML='<i></i><span></span><button class="g">Remover</button>';
+ if(h.image)r.firstChild.style.backgroundImage='url("'+encodeURI(h.image)+'")';
+ r.children[1].textContent=(h.name||g.nome||g.url)+(g.alvo?' · alvo '+brl(g.alvo):'');
+ const b=r.lastChild;b.onclick=async()=>{if(b.dataset.ok!='1'){b.dataset.ok='1';b.textContent='Confirmar?';return}
+  b.disabled=true;try{await change(a=>a.filter(x=>(x.url||x.nome)!==(g.url||g.nome)),'remove jogo');list();say('Removido')}catch(e){say(e.message);b.disabled=false}};
+ L.append(r)})}
+function open_(){
+ if(tok()){d.innerHTML='<h2>Adicionar jogo</h2><form class="f" id="fa"><input id="nm" placeholder="Nome do jogo ou link da PS Store" required><input id="al" placeholder="Avisar abaixo de R$ (opcional)" inputmode="decimal"><button>Adicionar ao radar</button></form><p class="help" id="msg"></p><div id="list"></div><div class="acts"><button class="g" id="x">Fechar</button><button class="g" id="out">Desconectar</button></div>';
+  list();sync();
+  $('#fa').onsubmit=async ev=>{ev.preventDefault();const t=$('#nm').value.trim();if(!t)return;
+   const o=/^https?:/i.test(t)?{url:t.split('?')[0]}:{nome:t},n=parseFloat($('#al').value.replace(',','.'));if(n>0)o.alvo=n;
+   const b=ev.submitter;b.disabled=true;say('Salvando…');
+   try{await change(a=>a.some(x=>(x.url||x.nome)===(o.url||o.nome))?a:[...a,o],'adiciona jogo');$('#fa').reset();list();say('🔎 Robô procurando na PS Store… (leva ~1 min)');watch()}catch(e){say(e.message)}
+   b.disabled=false};
+  $('#out').onclick=()=>{setTok('');open_()};
+ }else{d.innerHTML='<h2>Conectar (só uma vez)</h2><ol class="help"><li><a target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new">Crie uma chave no GitHub</a></li><li>Name: <b>ps-radar</b> · Expiration: a maior que quiser</li><li>Repository access: <b>Only select repositories</b> → <b>ps-radar</b></li><li>Permissions: <b>Contents</b> → <b>Read and write</b></li><li><b>Generate token</b>, copie e cole aqui</li></ol><form class="f" id="fc"><input id="tk" type="password" placeholder="github_pat_…" autocomplete="off" required><button>Conectar</button></form><p class="help" id="msg">A chave fica salva só neste navegador.</p><div class="acts"><button class="g" id="x">Fechar</button></div>';
+  $('#fc').onsubmit=async ev=>{ev.preventDefault();setTok($('#tk').value.trim());say('Verificando…');
+   try{await api('games.json');open_()}catch(e){setTok('');say(e.message)}};
+ }
+ $('#x').onclick=()=>d.close();if(!d.open)d.showModal()}
+$('#edit').textContent='+ Adicionar jogo';$('#edit').onclick=open_;
+sync();
+})();
 </script></body></html>
