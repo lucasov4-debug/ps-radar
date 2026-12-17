@@ -2,6 +2,8 @@ name: PS Radar
 on:
   schedule:
     - cron: "17 12,22 * * *"   # 09:17 e 19:17 de Brasília
+  push:
+    paths: [games.json]
   workflow_dispatch:
     inputs:
       teste_whatsapp:
@@ -28,5 +30,5 @@ jobs:
         run: |
           git config user.name "ps-radar"
           git config user.email "actions@github.com"
-          git add data
+          git add data games.json
           git diff --cached --quiet || (git commit -m "preços atualizados" && git pull --rebase && git push)
