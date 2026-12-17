@@ -48,6 +48,40 @@ def fetch(url):
         except Exception as e:
             print(f"  tentativa {i+1}: {type(e).__name__}: {e}"); time.sleep(4 * (i + 1))
 
+def norm(s):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", re.sub(r"[™®]", "", str(s or ""))).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\bps[45]\b", " ", s)
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split()).removesuffix(" e").strip()
+
+def buscar(termo):
+    q = urllib.parse.urlencode({"operationName": "getSearchResults",
+        "variables": json.dumps({"countryCode": "BR", "languageCode": "pt", "nextCursor": "", "pageOffset": 0, "pageSize": 24, "searchTerm": termo}),
+        "extensions": json.dumps({"persistedQuery": {"version": 1, "sha256Hash": "4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa"}})})
+    h = {**UA, "content-type": "application/json", "x-psn-store-locale-override": "pt-BR", "Origin": "https://store.playstation.com"}
+    with urllib.request.urlopen(urllib.request.Request("https://web.np.playstation.com/api/graphql/v1/op?" + q, headers=h), timeout=30) as r:
+        res = json.load(r)["data"]["universalSearch"]["results"]
+    return [x for x in res if x.get("__typename") == "Product" and x.get("price")]
+
+def achar_link(nome):
+    res = buscar(nome)
+    full = [x for x in res if x.get("localizedStoreDisplayClassification") == "Jogo completo"] or res
+    if not full: return None
+    exato = [x for x in full if norm(x.get("name")) == norm(nome)]
+    return "https://store.playstation.com/pt-br/product/" + (exato or full)[0]["id"]
+
+def plano_plus(url, nome):
+    """Extra/Deluxe/Essential se incluso, "" se não, None se não deu pra saber."""
+    pid = url.rstrip("/").split("/")[-1]
+    res = buscar(norm(nome))
+    x = next((x for x in res if x["id"] == pid), None)
+    if not x: return None
+    p = x["price"]; t = p.get("upsellText") or ""
+    if "PS_PLUS" in (p.get("upsellServiceBranding") or []) + (p.get("serviceBranding") or []):
+        for plano in ("Essential", "Extra", "Deluxe"):
+            if plano.lower() in t.lower(): return plano
+    return ""
+
 def brl(v): return "R$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 def whatsapp(msg):
@@ -74,7 +108,15 @@ def main():
     hist = json.load(open(HIST, encoding="utf-8")) if os.path.exists(HIST) else {}
     avisos, ok = [], 0
     for g in games:
-        url = g["url"]; print("→", url)
+        if not g.get("url") and g.get("nome"):
+            try:
+                achado = achar_link(g["nome"])
+            except Exception as e:
+                print("  erro na busca:", type(e).__name__, e); continue
+            if not achado: print("  não achei:", g["nome"]); continue
+            g["url"] = achado; del g["nome"]
+            with open("games.json", "w", encoding="utf-8") as f: json.dump(games, f, ensure_ascii=False, indent=2)
+        url = g.get("url", ""); print("→", url)
         if not url.startswith("https://store.playstation.com/"): print("  link ignorado"); continue
         try:
             html = fetch(url); r = parse(html) if html else None
@@ -83,6 +125,11 @@ def main():
             m = motivo(r["price"], g.get("alvo"), pts)
             if m: avisos.append(f"{m}\n*{r['name']}*\n{brl(pts[-1][1])} → *{brl(r['price'])}*\n{url}")
             h.update(name=r["name"], image=r["image"], base=r["base"], checked=HOJE)
+            try:
+                pl = plano_plus(url, r["name"])
+                if pl is not None: h["plus"] = pl
+                print("  plus:", repr(pl))
+            except Exception as e: print("  plus indisponível:", type(e).__name__, e)
             if pts and pts[-1][0] == HOJE: pts[-1][1] = r["price"]
             else: pts.append([HOJE, r["price"]])
             ok += 1; print(f"  {r['name']}: {brl(r['price'])}")
