@@ -9,6 +9,20 @@
   "name": "ELDEN RING PS4 & PS5",
   "image": "https://image.api.playstation.com/vulcan/ap/rnd/202110/2000/phvVT0qZfcRms5qDAk0SI3CM.png",
   "base": 299.9,
-  "checked": "2026-12-17"
+  "checked": "2026-12-17",
+  "plus": ""
+ },
+ "https://store.playstation.com/pt-br/product/UP9000-PPSA08329_00-GOWRAGNAROK00000": {
+  "points": [
+   [
+    "2026-12-17",
+    349.9
+   ]
+  ],
+  "name": "God of War Ragnarök",
+  "image": "https://image.api.playstation.com/vulcan/ap/rnd/202503/2016/b69c06fb108299866057126b0d3a0530bdf96a39d2ce1cb9.png",
+  "base": 349.9,
+  "checked": "2026-12-17",
+  "plus": "Extra"
  }
 }
