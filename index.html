@@ -28,6 +28,8 @@ input,textarea{background:#0b1122;border:1px solid #ffffff18;border-radius:12px;
 svg{width:100%;height:64px;margin:10px 0;display:block}
 .v{border-radius:12px;padding:10px;font-size:13px;margin-bottom:12px}
 .v b{display:block;margin-bottom:2px}
+.plus{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:5px 10px;margin-top:8px}
+.plus.sim{background:linear-gradient(90deg,#ffcf40,#ff9f1c);color:#231a00}.plus.nao{background:#ffffff0d;color:#8ea2c8}
 .buy{background:#0f3d2a;color:#7ef0b3}.wait{background:#3d2f0b;color:#ffd87a}.new{background:#ffffff0a;color:#a9bbe0}
 .empty{grid-column:1/-1;text-align:center;padding:60px 10px;color:#8ea2c8}
 dialog{background:#0b1122;color:inherit;border:1px solid #ffffff1c;border-radius:22px;padding:22px;width:min(560px,92vw)}
@@ -44,7 +46,7 @@ dialog::backdrop{background:#000b}
 <div id="grid"></div>
 </main>
 <dialog id="dlg"><h2>Meus jogos</h2>
-<p class="help">Cole o link do jogo na PS Store BR (store.playstation.com/pt-br/product/…) e, se quiser, o preço-alvo. Depois: <b>Copiar e abrir GitHub</b> → apague tudo, cole e clique em <b>Commit changes</b>.</p>
+<p class="help">Digite o nome do jogo (o robô acha na PS Store) ou cole o link. Preço-alvo é opcional. Depois: <b>Copiar e abrir GitHub</b> → apague tudo, cole e clique em <b>Commit changes</b>.</p>
 <div id="rows"></div>
 <div class="acts"><button class="g" id="add">+ jogo</button><button id="save">Copiar e abrir GitHub</button><button class="g" id="close">Fechar</button></div>
 <p class="help" id="msg"></p></dialog>
@@ -69,26 +71,27 @@ function graf(pts){if(pts.length<2)return'';
  return`<svg viewBox="0 0 300 64" preserveAspectRatio="none"><path d="${d}V64H0Z" fill="#1d5fe022"/><path d="${d}" fill="none" stroke="#4da3ff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
 function render(){const q=$('#busca').value.toLowerCase();let html='',on=0,mn=0,last='';
  for(const g of games){const h=hist[g.url],pts=h?.points||[];
-  if(!pts.length){html+=`<div class="card"><div class="b"><h3>${esc(g.url.split('/').pop())}</h3><div class="v new">⏳ Aguardando a primeira leitura do robô.</div></div></div>`;continue}
+  if(!pts.length){html+=`<div class="card"><div class="b"><h3>${esc(g.nome||g.url.split('/').pop())}</h3><div class="v new">⏳ Aguardando a primeira leitura do robô.</div></div></div>`;continue}
   const p=pts.at(-1)[1],base=h.base||p,min=Math.min(...pts.map(x=>x[1]));
   if(p<base)on++;if(p<=min&&p<base)mn++;if(h.checked>last)last=h.checked;
   if(!(h.name||'').toLowerCase().includes(q))continue;
   const [c,t,x]=veredito(pts,p,base,g.alvo);
   html+=`<div class="card"><div class="img" style="background-image:url('${esc(encodeURI(h.image||''))}')">${p<base?`<span class="off">-${Math.round((1-p/base)*100)}%</span>`:''}</div>
   <div class="b"><h3>${esc(h.name)}</h3><div class="p"><b>${brl(p)}</b>${p<base?`<s>${brl(base)}</s>`:''}</div>
-  <div class="m">menor visto: ${brl(min)}${g.alvo?' · alvo: '+brl(g.alvo):''}</div>${graf(pts)}
+  ${h.plus?`<span class="plus sim">✓ Incluso no seu Deluxe (catálogo ${esc(h.plus)})</span>`:h.plus===''?'<span class="plus nao">✕ Não está no PS Plus</span>':''}
+  <div class="m" style="margin-top:8px">menor visto: ${brl(min)}${g.alvo?' · alvo: '+brl(g.alvo):''}</div>${graf(pts)}
   <div class="v ${c}" style="margin-top:10px"><b>${t}</b>${x}</div>
   <a class="btn" target="_blank" rel="noopener" href="${esc(g.url)}">Ver na PS Store</a></div></div>`}
  $('#grid').innerHTML=html||'<div class="empty">Nenhum jogo por aqui. Toque em <b>Meus jogos</b> pra começar.</div>';
  $('#s1').textContent=games.length;$('#s2').textContent=on;$('#s3').textContent=mn;
  $('#sub').textContent=last?'última leitura: '+last.split('-').reverse().join('/'):'aguardando primeira leitura';}
 function row(g={}){const r=document.createElement('div');r.className='row';
- r.innerHTML='<input placeholder="link da PS Store"><input placeholder="alvo R$" inputmode="decimal"><button class="g">✕</button>';
- const [u,a]=r.querySelectorAll('input');u.value=g.url||'';a.value=g.alvo||'';r.lastChild.onclick=()=>r.remove();$('#rows').append(r)}
+ r.innerHTML='<input placeholder="nome do jogo ou link"><input placeholder="alvo R$" inputmode="decimal"><button class="g">✕</button>';
+ const [u,a]=r.querySelectorAll('input');u.value=g.url||g.nome||'';a.value=g.alvo||'';r.lastChild.onclick=()=>r.remove();$('#rows').append(r)}
 $('#edit').onclick=()=>{$('#rows').innerHTML='';games.forEach(row);if(!games.length)row();$('#dlg').showModal()};
 $('#add').onclick=()=>row();$('#close').onclick=()=>$('#dlg').close();$('#busca').oninput=render;
 $('#save').onclick=async()=>{const out=[...document.querySelectorAll('.row')].map(r=>{const [u,a]=r.querySelectorAll('input');
-  const o={url:u.value.trim().split('?')[0]},n=parseFloat(a.value.replace(',','.'));if(n>0)o.alvo=n;return o}).filter(o=>o.url);
+  const t=u.value.trim(),o=/^https?:/i.test(t)?{url:t.split('?')[0]}:{nome:t},n=parseFloat(a.value.replace(',','.'));if(n>0)o.alvo=n;return o}).filter(o=>o.url||o.nome);
  const s=JSON.stringify(out,null,2);
  const m=location.hostname.match(/^(.+)\.github\.io$/),repo=location.pathname.split('/')[1];
  if(m)window.open(`https://github.com/${m[1]}/${repo}/edit/main/games.json`,'_blank');
